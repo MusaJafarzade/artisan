@@ -1,7 +1,17 @@
 // НАСТРОЙКИ
-var SPREADSHEET_ID = "1Wv3gRccMFAGmOr2nB7P6Od5W2wDkjXRD8PScxOT74M0";
-var TG_TOKEN = "8820904159:AAHaaPfqYcqL9DqB4n9WH-qrU2-8d_gzExc";
-var CHAT_ID = "8694190255";
+// Секреты не хранятся в коде. Задайте их в редакторе Apps Script:
+// Project Settings (⚙️) → Script Properties → Add script property:
+//   SPREADSHEET_ID — ID Google-таблицы с заказами
+//   TG_TOKEN       — токен Telegram-бота (новый, после /revoke в @BotFather)
+//   CHAT_ID        — ID чата для уведомлений
+function getConfig_(key) {
+  var value = PropertiesService.getScriptProperties().getProperty(key);
+  if (!value) {
+    throw new Error("Не задано свойство скрипта " + key + " (Project Settings → Script Properties)");
+  }
+  return value;
+}
+
 function doPost(e) {
   // 1. Создаем ответ
   var output = ContentService.createTextOutput(JSON.stringify({"status": "success"}));
@@ -30,7 +40,7 @@ function doGet() {
 
 function processOrder(orderData) {
   try {
-    var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+    var ss = SpreadsheetApp.openById(getConfig_("SPREADSHEET_ID"));
     // Берем первый лист в таблице, чтобы не было ошибок с именами
     var sheet = ss.getSheets()[0]; 
     
@@ -64,7 +74,7 @@ function processOrder(orderData) {
 
 function sendTelegramNotification(orderId, orderData) {
   var message = "🔔 *Тестовый заказ:* " + orderId;
-  var url = "https://api.telegram.org/bot" + TG_TOKEN + "/sendMessage?chat_id=" + CHAT_ID + 
+  var url = "https://api.telegram.org/bot" + getConfig_("TG_TOKEN") + "/sendMessage?chat_id=" + getConfig_("CHAT_ID") + 
             "&text=" + encodeURIComponent(message) + "&parse_mode=Markdown";
   
   var response = UrlFetchApp.fetch(url);
