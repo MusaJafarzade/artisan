@@ -13,7 +13,7 @@ class Service:
     owner_does: str          # что обязательно делает владелец
     limits: str              # честные ограничения
     keywords: tuple = ()     # для грубого предфильтра
-    case: str = "none"       # none | delivered (сделано, кейс не оформлен) | proven (оформлен, с цифрами)
+    case: str = "none"       # none | delivered (сделано, кейс не оформлен) | proven (оформлен, с цифрами) | in_development (не продаём)
     evidence: str = ""       # что именно сделано (со слов владельца)
 
 
@@ -60,6 +60,13 @@ SERVICES = [
             "Это уже продукт, а не разовая услуга: нужна поддержка и обновления",
             ("салон", "барбер", "barber", "запись клиентов", "crm", "касса", "учёт", "учет"),
             case="delivered", evidence="Собственные продукты владельца: Barber Flow, салон Aura, FinPilot AI (детали и состояние — со слов владельца)"),
+    Service("jarvis", "Jarvis — голосовой ассистент-интерфейс к команде агентов (В РАЗРАБОТКЕ)",
+            "Голосовой/визуальный помощник, через которого владелец (или клиент) управляет командой агентов",
+            "Планируется: принять голосовую команду → создать задачу главному → озвучить статус и отчёт. Возможна адаптация под клиента (имя, голос, анимация, набор команд)",
+            "Доводка анимации/голоса, подключение к API agency, тестирование",
+            "Сейчас по словам владельца готовы: анимация, голос, реакция на команду запуска. НЕ подключён к агентам и не продаётся. Всё остальное — план, не факт",
+            (),
+            case="in_development", evidence="Со слов владельца: анимация и голос есть, реагирует на команду запуска; подключение к агентам не сделано"),
     Service("llm_assistants", "AI-ассистенты и интеграция LLM в бизнес-процессы",
             "Ассистент/пайплайн на Claude/Gemini + промпты + тесты",
             "Проектирует промпты, цепочки, RAG по документам клиента, оценочные тесты",
@@ -100,6 +107,8 @@ REFUSE = ("обход капчи/anti-bot защит", "накрутки и фе
 def render_for_prompt() -> str:
     lines = ["РЕЕСТР УСЛУГ КОМАНДЫ (брать только эти заказы):"]
     for s in SERVICES:
+        if s.case == "in_development":
+            continue
         lines.append(f"- {s.id}: {s.name}. Отдаём: {s.we_deliver}. Ограничения: {s.limits}. Кейс: {s.case}.")
     lines.append("НЕ БЕРЁМ: " + "; ".join(REFUSE) + ".")
     return "\n".join(lines)
@@ -107,7 +116,7 @@ def render_for_prompt() -> str:
 
 def match(text: str) -> list[str]:
     t = text.lower()
-    return [s.id for s in SERVICES if any(k in t for k in s.keywords)]
+    return [s.id for s in SERVICES if s.case != "in_development" and any(k in t for k in s.keywords)]
 
 
 def render_markdown() -> str:

@@ -126,3 +126,9 @@ def test_job_outside_profile_costs_no_llm(eng):
 def test_services_markdown_in_sync():
     from app.services import render_markdown
     assert open("SERVICES.md", encoding="utf-8").read() == render_markdown()
+
+
+def test_in_development_not_sold():
+    from app.services import match, render_for_prompt
+    assert "jarvis" not in render_for_prompt()
+    assert "jarvis" not in match("jarvis голосовой ассистент")
