@@ -5,6 +5,7 @@ import threading
 
 from .db import DB
 from .roster import BY_ID, CHIEF, CONTROLLER, IDS, ROSTER
+from .facts import render_for_prompt as facts_prompt
 from .services import match, render_for_prompt
 
 ALLOWED_ACTIONS = {"publish_instagram"}
@@ -35,7 +36,7 @@ class Engine:
             return {"duplicate": False, "job_id": jid, "task_id": None, "status": "not_our_profile", "services": []}
         brief = (f"ВХОДЯЩИЙ ПРОЕКТ ({source} #{ext_id}), бюджет: {budget or 'не указан'}\n"
                  f"Предварительное совпадение по ключевым словам: {', '.join(found)} (может быть ложным).\n\n"
-                 f"{description[:3000]}\n\n{render_for_prompt()}\n\n"
+                 f"{description[:3000]}\n\n{render_for_prompt()}\n\n{facts_prompt()}\n\n"
                  "ШАГ 1 — ТРИАЖ: реально ли мы это сделаем с учётом ограничений и красных линий? "
                  "Если нет — отчёт владельцу: «не наш профиль» и причина. "
                  "Если да — оцени объём, что нужно от владельца, и черновик отклика; затем раздай исполнителям только оценку, "

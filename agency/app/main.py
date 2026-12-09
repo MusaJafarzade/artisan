@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from .db import DB
 from .engine import Engine
 from .llm import make_llm
+from .facts import render_for_prompt as facts_prompt
 from .services import SERVICES, render_for_prompt
 
 llm, mode = make_llm()
@@ -78,6 +79,11 @@ def services(format: str = "json"):
     if format == "prompt":
         return {"prompt": render_for_prompt()}
     return [s.__dict__ for s in SERVICES]
+
+
+@app.get("/api/facts", dependencies=[Depends(auth)])
+def facts():
+    return {"prompt": facts_prompt()}
 
 
 @app.post("/api/jobs", dependencies=[Depends(auth)])

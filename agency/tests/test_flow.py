@@ -132,3 +132,9 @@ def test_in_development_not_sold():
     from app.services import match, render_for_prompt
     assert "jarvis" not in render_for_prompt()
     assert "jarvis" not in match("jarvis голосовой ассистент")
+
+
+def test_job_brief_contains_facts_and_forbids_team_claims(eng):
+    r = eng.ingest_job("freelancehunt", "7", "Нужна автоматизация n8n", "интеграция webhook")
+    brief = eng.db.thread(r["task_id"])[0]["content"]
+    assert "ПРОВЕРЕННЫЕ ФАКТЫ" in brief and "команда специалистов" in brief
