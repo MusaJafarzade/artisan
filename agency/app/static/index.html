@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agency — штаб агентов</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px system-ui,sans-serif;background:#0f1115;color:#e6e6e6}
+header{padding:12px 20px;border-bottom:1px solid #262a33;display:flex;gap:12px;align-items:center}
+header b{font-size:16px}.badge{padding:2px 8px;border-radius:10px;background:#262a33;font-size:12px}
+.badge.mock{background:#5a4a00;color:#ffd75e}
+main{display:grid;grid-template-columns:260px 1fr 340px;gap:12px;padding:12px;height:calc(100vh - 54px)}
+section{background:#171a21;border:1px solid #262a33;border-radius:10px;padding:10px;overflow:auto}
+h3{margin:0 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#8b93a5}
+.agent{padding:8px;border-radius:8px;margin-bottom:6px;background:#1d212a}
+.agent small{color:#8b93a5;display:block}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#555;margin-right:6px}
+.dot.on{background:#35c46a}.dot.in{background:#e5b93c}
+.msg{padding:6px 8px;border-left:3px solid #444;margin-bottom:6px;background:#1d212a;border-radius:0 6px 6px 0;white-space:pre-wrap}
+.msg .h{color:#8b93a5;font-size:12px}.k-task{border-color:#4c8dff}.k-result{border-color:#35c46a}.k-approve{border-color:#35c46a}
+.k-reject,.k-error{border-color:#ff5c5c}.k-report{border-color:#c77dff}.k-question{border-color:#e5b93c}.k-user{border-color:#fff}
+input,textarea,button{font:inherit;width:100%;margin-bottom:6px;padding:8px;border-radius:6px;border:1px solid #333;background:#0f1115;color:#e6e6e6}
+button{background:#2b6cff;border:0;cursor:pointer}button.sec{background:#333;width:auto;display:inline-block;margin-right:4px}
+.right{display:flex;flex-direction:column;gap:12px}
+</style></head><body>
+<header><b>Agency · штаб агентов</b><span id="mode" class="badge"></span><span id="err" style="color:#ff5c5c"></span></header>
+<main>
+<section><h3>Команда</h3><div id="agents"></div></section>
+<section><h3>Живая переписка</h3><div id="feed"></div></section>
+<div class="right">
+ <section><h3>Новая задача для главного</h3>
+  <input id="title" placeholder="Заголовок"><textarea id="brief" rows="4" placeholder="Бриф / данные"></textarea>
+  <button onclick="send()">Отправить</button></section>
+ <section><h3>Отчёты главного</h3><div id="reports"></div></section>
+ <section><h3>Ждут твоего решения</h3><div id="appr"></div></section>
+</div></main>
+<script>
+let token=localStorage.getItem('tok')||'';
+function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e}
+async function api(p,o={}){o.headers={...(o.headers||{}),'Content-Type':'application/json',Authorization:'Bearer '+token};
+ const r=await fetch(p,o);if(r.status==401){token=prompt('Токен дашборда:')||'';localStorage.setItem('tok',token);throw 'auth'}
+ if(!r.ok)throw await r.text();return r.json()}
+async function send(){const t=title.value.trim();if(!t)return;
+ await api('/api/tasks',{method:'POST',body:JSON.stringify({title:t,brief:brief.value})});title.value=brief.value=''}
+async function decide(id,d){await api(`/api/approvals/${id}/${d}`,{method:'POST'})}
+function msg(m){const d=el('div','msg k-'+m.kind);d.append(el('div','h',`#${m.task_id} · ${m.sender} → ${m.recipient} · ${m.kind} · ${new Date(m.ts*1000).toLocaleTimeString()}`),el('div','',m.content));return d}
+async function tick(){try{const s=await api('/api/state');err.textContent='';
+ mode.textContent=s.mode==='mock'?'MOCK (нет ключа Gemini)':'Gemini';mode.className='badge '+(s.mode==='mock'?'mock':'');
+ agents.replaceChildren(...s.agents.map(a=>{const d=el('div','agent');const n=el('b','',a.name);const dot=el('span','dot'+(a.status==='работает'?' on':a.unread?' in':''));
+  d.append(dot,n,el('small','',a.role),el('small','',a.status+(a.unread?` (${a.unread})`:'')));return d}));
+ const atBottom=feed.parentElement.scrollTop+feed.parentElement.clientHeight>=feed.parentElement.scrollHeight-40;
+ feed.replaceChildren(...s.feed.map(msg));if(atBottom)feed.parentElement.scrollTop=1e9;
+ reports.replaceChildren(...s.reports.map(msg));
+ appr.replaceChildren(...s.approvals.filter(a=>a.status==='pending').map(a=>{const d=el('div','msg');d.append(el('div','h',`#${a.id} · задача #${a.task_id} · ${a.action}`),el('div','',a.payload));
+  const y=el('button','sec','Одобрить');y.onclick=()=>decide(a.id,'approve');const n=el('button','sec','Отклонить');n.onclick=()=>decide(a.id,'reject');d.append(y,n);return d}));
+}catch(e){if(e!=='auth')err.textContent=String(e).slice(0,120)}}
+tick();setInterval(tick,2000);
+</script></body></html>
