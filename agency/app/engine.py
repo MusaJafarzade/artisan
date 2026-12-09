@@ -5,6 +5,7 @@ import threading
 
 from .db import DB
 from .roster import BY_ID, CHIEF, CONTROLLER, IDS, ROSTER
+from .services import match, render_for_prompt
 
 ALLOWED_ACTIONS = {"publish_instagram"}
 
@@ -21,6 +22,27 @@ class Engine:
         tid = self.db.add_task(title)
         self.db.post(tid, "user", CHIEF, "user", f"{title}\n\n{brief}".strip())
         return tid
+
+    # ---- проект из Радара: дедуп → предфильтр по реестру → задача главному
+    def ingest_job(self, source, ext_id, title, description, budget=""):
+        old = self.db.find_job(source, ext_id)
+        if old:
+            return {"duplicate": True, "job_id": old["id"], "task_id": old["task_id"], "status": old["status"]}
+        found = match(f"{title}\n{description}")
+        jid = self.db.add_job(source, ext_id, title, description, budget, found)
+        if not found:  # ни одна услуга не подходит по ключевым словам — LLM не тратим
+            self.db.set_job(jid, status="not_our_profile")
+            return {"duplicate": False, "job_id": jid, "task_id": None, "status": "not_our_profile", "services": []}
+        brief = (f"ВХОДЯЩИЙ ПРОЕКТ ({source} #{ext_id}), бюджет: {budget or 'не указан'}\n"
+                 f"Предварительное совпадение по ключевым словам: {', '.join(found)} (может быть ложным).\n\n"
+                 f"{description[:3000]}\n\n{render_for_prompt()}\n\n"
+                 "ШАГ 1 — ТРИАЖ: реально ли мы это сделаем с учётом ограничений и красных линий? "
+                 "Если нет — отчёт владельцу: «не наш профиль» и причина. "
+                 "Если да — оцени объём, что нужно от владельца, и черновик отклика; затем раздай исполнителям только оценку, "
+                 "а не выполнение: выполнение начинаем после выбора заказчиком.")
+        tid = self.new_task(f"[{source}] {title}"[:120], brief)
+        self.db.set_job(jid, status="triage", task_id=tid)
+        return {"duplicate": False, "job_id": jid, "task_id": tid, "status": "triage", "services": found}
 
     # ---- один проход по всем агентам
     def step(self) -> int:

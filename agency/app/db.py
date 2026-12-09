@@ -22,6 +22,10 @@ class DB:
                   id INTEGER PRIMARY KEY AUTOINCREMENT, task_id INTEGER, ts REAL,
                   sender TEXT, recipient TEXT, kind TEXT, content TEXT, read INTEGER DEFAULT 0);
                 CREATE INDEX IF NOT EXISTS ix_unread ON messages(recipient, read);
+                CREATE TABLE IF NOT EXISTS jobs(
+                  id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, source TEXT, ext_id TEXT,
+                  title TEXT, description TEXT, budget TEXT, services TEXT, task_id INTEGER,
+                  status TEXT DEFAULT 'new', UNIQUE(source, ext_id));
                 CREATE TABLE IF NOT EXISTS approvals(
                   id INTEGER PRIMARY KEY AUTOINCREMENT, task_id INTEGER, ts REAL,
                   agent TEXT, action TEXT, payload TEXT, status TEXT DEFAULT 'pending');
@@ -92,6 +96,24 @@ class DB:
         return self._all(
             "SELECT * FROM messages WHERE recipient='user' AND kind='report' ORDER BY id DESC LIMIT 30"
         )
+
+    # jobs (проекты из Радара)
+    def find_job(self, source, ext_id):
+        r = self._all("SELECT * FROM jobs WHERE source=? AND ext_id=?", (source, ext_id))
+        return r[0] if r else None
+
+    def add_job(self, source, ext_id, title, description, budget, services):
+        return self._run(
+            "INSERT INTO jobs(ts,source,ext_id,title,description,budget,services) VALUES(?,?,?,?,?,?,?)",
+            (time.time(), source, ext_id, title, description, budget, ",".join(services)))
+
+    def set_job(self, jid, **kw):
+        for k, v in kw.items():
+            if k in ("status", "task_id"):
+                self._run(f"UPDATE jobs SET {k}=? WHERE id=?", (v, jid))
+
+    def jobs(self):
+        return self._all("SELECT * FROM jobs ORDER BY id DESC LIMIT 100")
 
     # approvals
     def add_approval(self, task_id, agent, action, payload):

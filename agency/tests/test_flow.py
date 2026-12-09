@@ -106,3 +106,23 @@ def test_gemini_request_and_parse(monkeypatch):
     assert out["messages"][0]["content"] == "ok"
     assert seen["url"].endswith("/models/m1:generateContent") and seen["headers"]["x-goog-api-key"] == "KEY"
     assert seen["body"]["generationConfig"]["responseMimeType"] == "application/json"
+
+
+def test_ingest_job_dedupe_and_triage(eng):
+    r = eng.ingest_job("freelancehunt", "123", "Нужен Telegram бот с Google Sheets", "бот + таблица", "100 USD")
+    assert r["status"] == "triage" and "bots" in r["services"] and r["task_id"]
+    assert eng.ingest_job("freelancehunt", "123", "x", "y")["duplicate"] is True
+    assert len(eng.db.jobs()) == 1
+    # реестр и красные линии попали в бриф главного
+    brief = eng.db.thread(r["task_id"])[0]["content"]
+    assert "РЕЕСТР УСЛУГ" in brief and "НЕ БЕРЁМ" in brief
+
+
+def test_job_outside_profile_costs_no_llm(eng):
+    r = eng.ingest_job("freelancehunt", "9", "Грузчик на склад", "переносить коробки")
+    assert r["status"] == "not_our_profile" and r["task_id"] is None
+
+
+def test_services_markdown_in_sync():
+    from app.services import render_markdown
+    assert open("SERVICES.md", encoding="utf-8").read() == render_markdown()

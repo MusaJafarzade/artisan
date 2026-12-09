@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from .db import DB
 from .engine import Engine
 from .llm import make_llm
+from .services import SERVICES, render_for_prompt
 
 llm, mode = make_llm()
 db = DB(os.getenv("DB_PATH", "agency.db"))
@@ -62,6 +63,33 @@ def create_task(t: TaskIn):
     if not t.title.strip():
         raise HTTPException(400, "title пуст")
     return {"id": engine.new_task(t.title.strip(), t.brief.strip())}
+
+
+class JobIn(BaseModel):
+    source: str
+    ext_id: str
+    title: str
+    description: str = ""
+    budget: str = ""
+
+
+@app.get("/api/services", dependencies=[Depends(auth)])
+def services(format: str = "json"):
+    if format == "prompt":
+        return {"prompt": render_for_prompt()}
+    return [s.__dict__ for s in SERVICES]
+
+
+@app.post("/api/jobs", dependencies=[Depends(auth)])
+def ingest(j: JobIn):
+    if not j.source.strip() or not j.ext_id.strip() or not j.title.strip():
+        raise HTTPException(400, "source, ext_id, title обязательны")
+    return engine.ingest_job(j.source.strip(), j.ext_id.strip(), j.title.strip(), j.description, j.budget)
+
+
+@app.get("/api/jobs", dependencies=[Depends(auth)])
+def list_jobs():
+    return db.jobs()
 
 
 @app.post("/api/approvals/{aid}/{decision}", dependencies=[Depends(auth)])
