@@ -1,0 +1,13 @@
+services:
+  agency:
+    build: .
+    env_file: .env
+    environment:
+      DB_PATH: /data/agency.db
+    volumes:
+      - agency-data:/data
+    ports:
+      - "127.0.0.1:8000:8000"   # наружу только через nginx/Caddy с HTTPS
+    restart: unless-stopped
+volumes:
+  agency-data:
