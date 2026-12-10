@@ -1,6 +1,7 @@
 """LLM-слой. Gemini через REST. Без GEMINI_API_KEY — MOCK-режим (детерминированный, только для проверки механики)."""
 import json
 import os
+import time
 
 import httpx
 
@@ -27,9 +28,23 @@ def _parse(text: str) -> dict:
     return data
 
 
+RETRY_STATUS = {429, 500, 503}
+DEFAULT_MODEL = "gemini-3.5-flash"  # gemini-2.5-flash отвечает 404 «no longer available to new users» (проверено на ключе 2026-12)
+
+
 class Gemini:
-    def __init__(self, key: str, model: str):
+    def __init__(self, key: str, model: str, retries: int | None = None, backoff: float | None = None):
         self.key, self.model = key, model
+        self.retries = int(os.getenv("GEMINI_RETRIES", "3")) if retries is None else retries
+        self.backoff = float(os.getenv("GEMINI_BACKOFF", "3")) if backoff is None else backoff
+
+    @staticmethod
+    def _err(r) -> str:
+        try:
+            msg = r.json()["error"]["message"]
+        except Exception:
+            msg = (getattr(r, "text", "") or "")[:200]
+        return f"HTTP {r.status_code}: {str(msg)[:300]}"
 
     def complete(self, agent, thread, inbox) -> dict:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
@@ -38,7 +53,15 @@ class Gemini:
             "contents": [{"role": "user", "parts": [{"text": _render(thread, inbox)}]}],
             "generationConfig": {"responseMimeType": "application/json", "temperature": 0.7},
         }
-        r = httpx.post(url, json=body, headers={"x-goog-api-key": self.key}, timeout=90)
+        for attempt in range(self.retries + 1):
+            r = httpx.post(url, json=body, headers={"x-goog-api-key": self.key}, timeout=90)
+            status = getattr(r, "status_code", 200)
+            if status in RETRY_STATUS and attempt < self.retries:
+                time.sleep(self.backoff * (2 ** attempt))
+                continue
+            if status >= 400:
+                raise RuntimeError(self._err(r))  # тело ответа Gemini видно в ленте ошибок
+            break
         r.raise_for_status()
         parts = r.json()["candidates"][0]["content"]["parts"]
         return _parse("".join(p.get("text", "") for p in parts))
@@ -84,5 +107,5 @@ class Mock:
 def make_llm():
     key = os.getenv("GEMINI_API_KEY", "").strip()
     if key:
-        return Gemini(key, os.getenv("GEMINI_MODEL", "gemini-2.5-flash")), "gemini"
+        return Gemini(key, os.getenv("GEMINI_MODEL", DEFAULT_MODEL)), "gemini"
     return Mock(), "mock"

@@ -15,6 +15,8 @@ class Engine:
     def __init__(self, db: DB, llm, mode: str):
         self.db, self.llm, self.mode = db, llm, mode
         self.max_msgs = int(os.getenv("MAX_MSGS_PER_TASK", "80"))
+        self.max_attempts = int(os.getenv("LLM_MAX_ATTEMPTS", "3"))
+        self.attempts: dict[int, int] = {}
         self.busy: dict[str, bool] = {}
         self.step_lock = threading.Lock()
 
@@ -78,7 +80,15 @@ class Engine:
         try:
             out = self.llm.complete(a, self.db.thread(tid), inbox)
         except Exception as e:  # сеть/квота/битый JSON — не роняем остальных агентов
-            self.db.post(tid, "system", "user", "error", f"{a.id}: ошибка LLM: {type(e).__name__}: {str(e)[:300]}")
+            ids = [m["id"] for m in inbox]
+            n = max(self.attempts.get(i, 0) for i in ids) + 1
+            if n < self.max_attempts:  # временный сбой: вернуть сообщения в очередь, а не терять задачу
+                for i in ids:
+                    self.attempts[i] = n
+                self.db.mark_unread(ids)
+                return 1
+            self.db.post(tid, "system", "user", "error",
+                         f"{a.id}: ошибка LLM после {n} попыток: {type(e).__name__}: {str(e)[:300]}")
             return 0
         finally:
             self.busy[a.id] = False

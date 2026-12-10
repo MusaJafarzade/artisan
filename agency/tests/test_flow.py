@@ -174,3 +174,52 @@ def test_tandem_services_offered_with_no_experience_claim():
     p = render_for_prompt()
     assert "llm_assistants" in p and "НЕ утверждай прошлый опыт" in p
     assert "llm_assistants" in match("Нужен AI ассистент на GPT")
+
+
+def test_gemini_retries_transient_and_shows_body(monkeypatch):
+    import httpx
+    from app import llm
+    from app.roster import BY_ID
+    codes = iter([503, 429, 200])
+    sleeps = []
+
+    class R:
+        def __init__(self, c): self.status_code = c; self.text = ""
+        def raise_for_status(self): pass
+        def json(self):
+            if self.status_code != 200:
+                return {"error": {"message": "high demand"}}
+            return {"candidates": [{"content": {"parts": [{"text": '{"messages":[]}'}]}}]}
+
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: R(next(codes)))
+    monkeypatch.setattr(llm.time, "sleep", sleeps.append)
+    assert llm.Gemini("K", "m", retries=3, backoff=1).complete(BY_ID["scout"], [], [{"id": 1, "sender": "c", "kind": "task", "content": "x"}]) == {"messages": []}
+    assert sleeps == [1, 2]
+
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: R(404))
+    with pytest.raises(RuntimeError, match="HTTP 404: high demand"):
+        llm.Gemini("K", "m", retries=3, backoff=0).complete(BY_ID["scout"], [], [])
+
+
+def test_engine_requeues_then_succeeds(eng):
+    calls = {"n": 0}
+
+    class Flaky:
+        def complete(self, agent, thread, inbox):
+            calls["n"] += 1
+            if calls["n"] < 3:
+                raise RuntimeError("HTTP 503")
+            return {"messages": []}
+    eng.llm = Flaky()
+    eng.new_task("x", "")
+    eng.run_until_idle()
+    assert calls["n"] == 3 and not any(m["kind"] == "error" for m in eng.db.feed())
+
+
+def test_check_draft_negation_and_plural():
+    from app.checker import check_draft
+    ok = check_draft("I can't claim 10 years of experience or 20 projects, and I don't guarantee sales.")
+    assert ok["ok"], ok
+    bad = check_draft("Наш подход и опыт: специализируемся на ботах.")
+    assert {i["code"] for i in bad["issues"]} >= {"we_plural", "we_voice"}
+    assert not check_draft("We have 10+ years of experience.")["ok"]

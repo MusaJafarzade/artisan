@@ -14,17 +14,30 @@ RULES = [
      "Цифры результатов: у нас таких подтверждённых цифр нет."),
     ("guarantee", "block", r"\b(guarantee|guaranteed|гарантируем|гарантия)\b",
      "Гарантии результата запрещены."),
-    ("we_voice", "warn", r"\b(we specialize|we specialise|мы специализируемся)\b",
+    ("we_voice", "warn", r"\b(we specialize|we specialise|мы специализируемся|специализируемся)\b",
      "«Мы специализируемся» без подтверждения в профиле: пиши конкретно, что делал и можешь показать."),
+    ("we_plural", "warn", r"\b(our (experience|approach|clients|portfolio|services)|наш(а|е|и)? (опыт|подход|команда|портфолио|клиенты|услуги))\b",
+     "«Наш/our» звучит как команда или агентство: исполнитель один. Пиши от первого лица («я», «сделаю»)."),
     ("scalable_claims", "warn", r"\b(scalable|enterprise|high-load|highload|масштабируем)\w*",
      "Заявка про масштабируемые/нагруженные системы: в фактах такого опыта нет."),
 ]
 
 
+NEGATION = re.compile(r"(can'?t|cannot|can not|don'?t|do not|won'?t|no |not |never|without|не |нет |без )[^.!?\n]{0,40}$", re.I)
+
+
+def _find(rx: str, text: str):
+    """Первое совпадение, перед которым в пределах 40 символов нет отрицания («I can't claim 10 years»)."""
+    for m in re.finditer(rx, text, re.I):
+        if not NEGATION.search(text[max(0, m.start() - 45):m.start()]):
+            return m
+    return None
+
+
 def check_draft(draft: str, job_text: str = "") -> dict:
     issues = []
     for code, level, rx, msg in RULES:
-        m = re.search(rx, draft, re.I)
+        m = _find(rx, draft)
         if m:
             issues.append({"code": code, "level": level, "found": m.group(0), "message": msg})
     services = match(job_text) if job_text else []

@@ -70,6 +70,10 @@ class DB:
         for i in ids:
             self._run("UPDATE messages SET read=1 WHERE id=?", (i,))
 
+    def mark_unread(self, ids):
+        for i in ids:
+            self._run("UPDATE messages SET read=0 WHERE id=?", (i,))
+
     def thread(self, task_id, limit=40):
         rows = self._all(
             "SELECT * FROM messages WHERE task_id=? ORDER BY id DESC LIMIT ?", (task_id, limit)
