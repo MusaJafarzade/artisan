@@ -1,6 +1,7 @@
 """Реестр услуг: что мы (владелец + Claude + агенты) реально можем продать.
 Статус 'case' честно отражает, есть ли доказанный кейс. Пока кейсов нет — все 'none'.
 Цены здесь НЕ заданы специально: берём рыночные ставки из Радара, а не выдумываем."""
+import re
 from dataclasses import dataclass, field
 
 
@@ -30,7 +31,7 @@ SERVICES = [
             "Пишет код, сценарии диалогов, интеграции с Sheets/CRM/платёжками по их API",
             "Деплой на сервер, токены, тест на живых пользователях",
             "Платежи и персональные данные — только с владельцем и по правилам платформ",
-            ("telegram", "бот", "bot", "discord", "tg "),
+            ("telegram", "бот", "боты", "бота", "ботов", "ботом", "bot", "bots", "discord", "tg"),
             case="delivered", evidence="Telegram-бот «умный кассир» для пончиковой: ввод заказов, учёт в Telegram-панели (сумма, способ оплаты), синхронизация с Google Sheets"),
     Service("sheets_scripts", "Google Sheets / Apps Script / скрипты обработки данных",
             "Таблица/скрипт + описание",
@@ -51,7 +52,7 @@ SERVICES = [
             "Проектирует воронку и сегменты, пишет тексты писем/опросов и рекламные креативы (тексты, ТЗ), собирает автоматизацию",
             "Рекламный кабинет, бюджет, запуск и отслеживание результатов, согласование с клиентом",
             "Стратегию, креативы и результат рекламы (лиды, продажи) не обещаем; нужны доступы клиента; при фикс. цене фиксируем границы и число раундов правок",
-            ("facebook ads", "fb ads", "klaviyo", "лид", "воронк", "email-маркетинг", "email маркетинг", "рекламн", "креатив", "mailchimp"),
+            ("facebook ads", "fb ads", "klaviyo", "лид", "лиды", "лидов", "лидоген", "воронк", "email-маркетинг", "email маркетинг", "рекламн", "креатив", "mailchimp"),
             case="delivered", evidence="Заказ из Великобритании (бренд одежды), Upwork, 27.09–11.10.2026, отзыв 5.0: Carrd → Tally → Make → Klaviyo → Shopify, маршрутизация UK / Rest of World, consent-логика, SPF/DKIM/DMARC, Meta Pixel + согласие + события, UTM, автоотчёт в Sheets, черновик кампании (кампанию не запускали, цифр по продажам нет). Подробности: cases/uk-row-lead-funnel.md; проверь соглашение о конфиденциальности перед публикацией"),
     Service("own_products", "Готовые продукты для малого бизнеса (записи, учёт, кассы)",
             "Адаптация собственного продукта под нишу клиента",
@@ -115,9 +116,16 @@ def render_for_prompt() -> str:
     return "\n".join(lines)
 
 
+def _hit(keyword: str, text: str) -> bool:
+    """Совпадение с НАЧАЛА слова (иначе «разработчик» ловит «бот»); короткие ключи (≤3) — только целым словом."""
+    k = keyword.strip().lower()
+    tail = r"(?![\wа-яё])" if len(k) <= 3 else ""
+    return re.search(r"(?<![\wа-яё])" + re.escape(k) + tail, text) is not None
+
+
 def match(text: str) -> list[str]:
     t = text.lower()
-    return [s.id for s in SERVICES if s.case != "in_development" and any(k in t for k in s.keywords)]
+    return [s.id for s in SERVICES if s.case != "in_development" and any(_hit(k, t) for k in s.keywords)]
 
 
 def render_markdown() -> str:

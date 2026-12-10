@@ -157,3 +157,11 @@ def test_checker_passes_honest_draft():
     ok = ("Hi. I build Make and n8n automations. I recently delivered a Tally to Make to Klaviyo pipeline with consent routing "
           "for a UK brand (5.0 review on Upwork). Which source system do you use?")
     assert check_draft(ok, "Make n8n automation Klaviyo")["ok"]
+
+
+def test_match_no_substring_false_positives():
+    from app.services import match
+    assert match("Старший Проектировщик-Разработчик интернет порталов") == []
+    assert "bots" in match("нужен Telegram бот для заказов")
+    assert "bots" in match("сделать ботов")
+    assert "llm_assistants" in match("интеграция AI в CRM") and "llm_assistants" not in match("main chair")
