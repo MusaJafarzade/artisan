@@ -165,3 +165,12 @@ def test_match_no_substring_false_positives():
     assert "bots" in match("нужен Telegram бот для заказов")
     assert "bots" in match("сделать ботов")
     assert "llm_assistants" in match("интеграция AI в CRM") and "llm_assistants" not in match("main chair")
+
+
+def test_tandem_services_offered_with_no_experience_claim():
+    from app.services import SERVICES, render_for_prompt, match
+    t = {s.id for s in SERVICES if s.case == "tandem"}
+    assert {"llm_assistants", "ai_agents", "backend_api", "dashboards", "ecom_sync"} <= t
+    p = render_for_prompt()
+    assert "llm_assistants" in p and "НЕ утверждай прошлый опыт" in p
+    assert "llm_assistants" in match("Нужен AI ассистент на GPT")
