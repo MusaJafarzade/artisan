@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from .db import DB
 from .engine import Engine
 from .llm import make_llm
+from .checker import check_draft
 from .facts import render_for_prompt as facts_prompt
 from .services import SERVICES, render_for_prompt
 
@@ -79,6 +80,16 @@ def services(format: str = "json"):
     if format == "prompt":
         return {"prompt": render_for_prompt()}
     return [s.__dict__ for s in SERVICES]
+
+
+class DraftIn(BaseModel):
+    draft: str
+    job_text: str = ""
+
+
+@app.post("/api/check_draft", dependencies=[Depends(auth)])
+def check(d: DraftIn):
+    return check_draft(d.draft, d.job_text)
 
 
 @app.get("/api/facts", dependencies=[Depends(auth)])

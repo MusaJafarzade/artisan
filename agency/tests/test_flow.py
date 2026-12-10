@@ -138,3 +138,22 @@ def test_job_brief_contains_facts_and_forbids_team_claims(eng):
     r = eng.ingest_job("freelancehunt", "7", "Нужна автоматизация n8n", "интеграция webhook")
     brief = eng.db.thread(r["task_id"])[0]["content"]
     assert "ПРОВЕРЕННЫЕ ФАКТЫ" in brief and "команда специалистов" in brief
+
+
+RADAR_DRAFT = ("Hello. We specialize in designing robust web portal architectures and implementing advanced data scraping solutions. "
+               "Our team has extensive experience in building scalable web platforms and automating data extraction processes.")
+
+
+def test_checker_blocks_real_radar_draft():
+    from app.checker import check_draft
+    r = check_draft(RADAR_DRAFT, "Старший Проектировщик-Разработчик интернет порталов")
+    codes = {i["code"] for i in r["issues"]}
+    assert not r["ok"]
+    assert {"team_claim", "experience_claim", "we_voice", "scalable_claims", "no_service_match"} <= codes
+
+
+def test_checker_passes_honest_draft():
+    from app.checker import check_draft
+    ok = ("Hi. I build Make and n8n automations. I recently delivered a Tally to Make to Klaviyo pipeline with consent routing "
+          "for a UK brand (5.0 review on Upwork). Which source system do you use?")
+    assert check_draft(ok, "Make n8n automation Klaviyo")["ok"]
